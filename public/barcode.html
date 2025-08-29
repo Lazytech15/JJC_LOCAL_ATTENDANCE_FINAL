@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Barcode Scanner</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 8px;
+            background: #f5f5f5;
+            height: 100vh;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        
+        .scanner-container {
+            width: 100%;
+            height: 100%;
+            background: white;
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+        
+        .header h1 {
+            margin: 0 0 4px 0;
+            color: #333;
+            font-size: 18px;
+        }
+        
+        .header p {
+            margin: 0;
+            color: #666;
+            font-size: 12px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+        
+        .btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex: 1;
+            justify-content: center;
+            min-width: 80px;
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover:not(:disabled) {
+            background: #0056b3;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-secondary:hover:not(:disabled) {
+            background: #545b62;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-success:hover:not(:disabled) {
+            background: #1e7e34;
+        }
+        
+        .btn-outline {
+            background: transparent;
+            border: 2px solid #007bff;
+            color: #007bff;
+        }
+        
+        .btn-outline:hover:not(:disabled) {
+            background: #007bff;
+            color: white;
+        }
+        
+        .scanner-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        
+        .camera-container {
+            position: relative;
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 8px;
+            flex: 1;
+            min-height: 200px;
+        }
+        
+        #scanner {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+        }
+        
+        .scanning-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        
+        .scanning-frame {
+            position: relative;
+            border: 3px solid #00ff00;
+            width: 280px;
+            height: 100px;
+            background: rgba(0, 255, 0, 0.05);
+            backdrop-filter: blur(1px);
+            animation: frame-pulse 2s ease-in-out infinite;
+        }
+        
+        .corner {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 4px solid #00ff00;
+            animation: corner-glow 1.5s ease-in-out infinite alternate;
+        }
+        
+        .corner.tl { 
+            top: -4px; 
+            left: -4px; 
+            border-right: none; 
+            border-bottom: none;
+            border-top-left-radius: 8px;
+        }
+        .corner.tr { 
+            top: -4px; 
+            right: -4px; 
+            border-left: none; 
+            border-bottom: none;
+            border-top-right-radius: 8px;
+        }
+        .corner.bl { 
+            bottom: -4px; 
+            left: -4px; 
+            border-right: none; 
+            border-top: none;
+            border-bottom-left-radius: 8px;
+        }
+        .corner.br { 
+            bottom: -4px; 
+            right: -4px; 
+            border-left: none; 
+            border-top: none;
+            border-bottom-right-radius: 8px;
+        }
+        
+        @keyframes frame-pulse {
+            0%, 100% { 
+                border-color: #00ff00;
+                box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+            }
+            50% { 
+                border-color: #00cc00;
+                box-shadow: 0 0 20px rgba(0, 255, 0, 0.6);
+            }
+        }
+        
+        @keyframes corner-glow {
+            0% { 
+                border-color: #00ff00;
+                box-shadow: 0 0 5px rgba(0, 255, 0, 0.5);
+            }
+            100% { 
+                border-color: #66ff66;
+                box-shadow: 0 0 15px rgba(0, 255, 0, 0.8);
+            }
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .pause-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+        }
+        
+        .pause-message {
+            background: white;
+            padding: 16px;
+            border-radius: 8px;
+            text-align: center;
+            color: #333;
+        }
+        
+        .countdown {
+            font-size: 24px;
+            font-weight: bold;
+            color: #007bff;
+            margin-top: 8px;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            flex-shrink: 0;
+        }
+        
+        .status-indicator {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+        }
+        
+        .status.scanning {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+        
+        .status.scanning .status-indicator {
+            background: #1976d2;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        .status.paused {
+            background: #fff3e0;
+            color: #f57c00;
+        }
+        
+        .status.paused .status-indicator {
+            background: #f57c00;
+        }
+        
+        .status.detected {
+            background: #e8f5e8;
+            color: #2e7d32;
+        }
+        
+        .status.detected .status-indicator {
+            background: #2e7d32;
+        }
+        
+        .status.cooldown {
+            background: #fff3e0;
+            color: #f57c00;
+        }
+        
+        .status.cooldown .status-indicator {
+            background: #f57c00;
+            animation: pulse 1s ease-in-out infinite;
+        }
+        
+        .status.error {
+            background: #ffebee;
+            color: #c62828;
+        }
+        
+        .status.error .status-indicator {
+            background: #c62828;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        .manual-input {
+            display: none;
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            flex: 1;
+        }
+        
+        .manual-input.active {
+            display: block;
+        }
+        
+        .input-group {
+            margin-bottom: 12px;
+        }
+        
+        .input-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #333;
+            font-size: 12px;
+        }
+        
+        .input-group input {
+            width: 100%;
+            padding: 8px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        
+        .input-group input:focus {
+            outline: none;
+            border-color: #007bff;
+        }
+        
+        .result {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 6px;
+            display: none;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+        
+        .result.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        
+        .result.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        
+        .mode-switch {
+            display: flex;
+            background: #f1f3f4;
+            border-radius: 6px;
+            padding: 2px;
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+        
+        .mode-btn {
+            flex: 1;
+            padding: 6px 12px;
+            border: none;
+            background: transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+            color: #666;
+            transition: all 0.2s;
+        }
+        
+        .mode-btn.active {
+            background: white;
+            color: #333;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .note {
+            font-size: 10px;
+            color: #888;
+            text-align: center;
+            margin-top: 8px;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="scanner-container">
+        
+        <!-- Mode Switch -->
+        <div class="mode-switch">
+            <button class="mode-btn active" data-mode="camera">📷 Camera</button>
+            <button class="mode-btn" data-mode="manual">⌨️ Manual</button>
+        </div>
+        
+        <!-- Camera Scanner Section -->
+        <div id="camera-section" class="scanner-section">
+            <div class="controls">
+                <button id="startBtn" class="btn btn-success">
+                    <span>▶️</span> Start
+                </button>
+                <button id="pauseBtn" class="btn btn-secondary" disabled>
+                    <span>⏸️</span> Pause
+                </button>
+                <button id="stopBtn" class="btn btn-outline" disabled>
+                    <span>⏹️</span> Stop
+                </button>
+            </div>
+            
+            <div class="status scanning">
+                <div class="status-indicator"></div>
+                <span id="statusText">Ready to start scanning</span>
+            </div>
+            
+            <div class="camera-container">
+                <div id="scanner"></div>
+                <!-- Scanning overlay removed for full camera detection -->
+                <div id="pauseOverlay" class="pause-overlay" style="display: none;">
+                    <div class="pause-message">
+                        <div style="font-size: 32px; margin-bottom: 8px;">⏸️</div>
+                        <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Scanner Paused</div>
+                        <div style="color: #666; font-size: 12px;">Click Start to resume</div>
+                    </div>
+                </div>
+                <div id="cooldownOverlay" class="pause-overlay" style="display: none;">
+                    <div class="pause-message">
+                        <div style="font-size: 32px; margin-bottom: 8px;">✅</div>
+                        <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Barcode Scanned!</div>
+                        <div style="color: #666; font-size: 12px;">Processing...</div>
+                        <div style="margin-top: 12px;">
+                            <div style="width: 24px; height: 24px; border: 3px solid #f3f3f3; border-top: 3px solid #007bff; border-radius: 50%; margin: 0 auto; animation: spin 1s linear infinite;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="note">
+                Hold barcode 6-12 inches from camera for best results
+            </div>
+        </div>
+        
+        <!-- Manual Input Section -->
+        <div id="manual-section" class="manual-input">
+            <div class="input-group">
+                <label for="barcodeInput">Enter Code 128 Barcode:</label>
+                <input 
+                    type="text" 
+                    id="barcodeInput" 
+                    placeholder="Type or paste barcode here..."
+                    autocomplete="off"
+                >
+            </div>
+            <button id="submitBtn" class="btn btn-primary" style="width: 100%;">
+                <span>✓</span> Submit Barcode
+            </button>
+            
+            <div class="note">
+                Enter the barcode manually or switch to camera mode
+            </div>
+        </div>
+        
+        <!-- Result Display -->
+        <div id="result" class="result">
+            <div id="resultText"></div>
+        </div>
+    </div>
+    
+    <script>
+        let quaggaInitialized = false;
+        let isScanning = false;
+        let isPaused = false;
+        let currentMode = 'camera';
+        let lastScannedCode = null;
+        let lastScannedTime = 0;
+        let cooldownTimer = null;
+        let isInCooldown = false;
+
+        // Elements
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const statusText = document.getElementById('statusText');
+        const status = document.querySelector('.status');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const cooldownOverlay = document.getElementById('cooldownOverlay');
+        const scanner = document.getElementById('scanner');
+        const cameraSection = document.getElementById('camera-section');
+        const manualSection = document.getElementById('manual-section');
+        const barcodeInput = document.getElementById('barcodeInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const result = document.getElementById('result');
+        const resultText = document.getElementById('resultText');
+        const modeBtns = document.querySelectorAll('.mode-btn');
+
+        // Mode switching
+        modeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mode = btn.dataset.mode;
+                switchMode(mode);
+            });
+        });
+
+        function switchMode(mode) {
+            currentMode = mode;
+            modeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mode === mode);
+            });
+
+            if (mode === 'camera') {
+                cameraSection.style.display = 'flex';
+                manualSection.style.display = 'none';
+                if (isScanning) {
+                    stopScanner();
+                }
+            } else {
+                cameraSection.style.display = 'none';
+                manualSection.classList.add('active');
+                manualSection.style.display = 'block';
+                if (isScanning) {
+                    stopScanner();
+                }
+                barcodeInput.focus();
+            }
+        }
+
+        // Button event listeners
+        startBtn.addEventListener('click', startScanner);
+        pauseBtn.addEventListener('click', pauseScanner);
+        stopBtn.addEventListener('click', stopScanner);
+        submitBtn.addEventListener('click', submitManualBarcode);
+
+        // Enter key for manual input
+        barcodeInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                submitManualBarcode();
+            }
+        });
+
+        function updateStatus(text, type = 'scanning') {
+            statusText.textContent = text;
+            status.className = `status ${type}`;
+        }
+
+        function showResult(message, type = 'success') {
+            resultText.textContent = message;
+            result.className = `result ${type}`;
+            setTimeout(() => {
+                result.className = 'result';
+            }, 3000);
+        }
+
+        function updateButtons(scanning, paused = false, inCooldown = false) {
+            startBtn.disabled = (scanning && !paused) || inCooldown;
+            pauseBtn.disabled = !scanning || paused || inCooldown;
+            stopBtn.disabled = !scanning && !inCooldown;
+        }
+
+        function startCooldownTimer(seconds = 2) {
+            isInCooldown = true;
+            
+            cooldownOverlay.style.display = 'flex';
+            updateStatus('Processing...', 'cooldown');
+            updateButtons(true, true, true);
+
+            cooldownTimer = setTimeout(() => {
+                cooldownOverlay.style.display = 'none';
+                isInCooldown = false;
+                
+                if (isScanning) {
+                    Quagga.start();
+                    isPaused = false;
+                    updateStatus('Scanning...', 'scanning');
+                    updateButtons(true, false, false);
+                }
+            }, seconds * 1000);
+        }
+
+        function isDuplicateScan(code) {
+            const currentTime = Date.now();
+            const timeDiff = currentTime - lastScannedTime;
+            
+            // Consider it a duplicate if it's the same code within 2 seconds
+            return (lastScannedCode === code && timeDiff < 2000);
+        }
+
+        function startScanner() {
+            if (currentMode !== 'camera') return;
+
+            if (!quaggaInitialized) {
+                initializeQuagga();
+            } else if (isPaused && !isInCooldown) {
+                resumeScanner();
+            } else if (!isInCooldown) {
+                Quagga.start();
+                isScanning = true;
+                isPaused = false;
+                updateStatus('Scanning...', 'scanning');
+                updateButtons(true, false, false);
+                pauseOverlay.style.display = 'none';
+                // Add visual indicator when scanning
+                document.querySelector('.camera-container').classList.add('scanning');
+            }
+        }
+
+        function pauseScanner() {
+            if (isScanning && !isPaused && !isInCooldown) {
+                Quagga.pause();
+                isPaused = true;
+                updateStatus('Scanner paused', 'paused');
+                updateButtons(true, true, false);
+                pauseOverlay.style.display = 'flex';
+            }
+        }
+
+        function resumeScanner() {
+            if (isScanning && isPaused && !isInCooldown) {
+                Quagga.start();
+                isPaused = false;
+                updateStatus('Scanning...', 'scanning');
+                updateButtons(true, false, false);
+                pauseOverlay.style.display = 'none';
+            }
+        }
+
+        function stopScanner() {
+            // Clear any active timers
+            if (cooldownTimer) {
+                clearTimeout(cooldownTimer);
+                cooldownTimer = null;
+            }
+            
+            if (quaggaInitialized) {
+                Quagga.stop();
+                quaggaInitialized = false;
+            }
+            isScanning = false;
+            isPaused = false;
+            isInCooldown = false;
+            updateStatus('Scanner stopped', 'paused');
+            updateButtons(false);
+            pauseOverlay.style.display = 'none';
+            cooldownOverlay.style.display = 'none';
+            // Remove visual indicator when stopped
+            document.querySelector('.camera-container').classList.remove('scanning');
+        }
+
+        function initializeQuagga() {
+            updateStatus('Starting camera...', 'scanning');
+            
+            Quagga.init({
+                inputStream: {
+                    name: "Live",
+                    type: "LiveStream",
+                    target: scanner,
+                    constraints: {
+                        width: { min: 320, ideal: 640, max: 800 },
+                        height: { min: 240, ideal: 480, max: 600 },
+                        facingMode: "environment",
+                        frameRate: { ideal: 15, max: 30 }
+                    }
+                },
+                decoder: {
+                    readers: ["code_128_reader"],
+                    debug: {
+                        drawBoundingBox: false,
+                        showFrequency: false,
+                        drawScanline: false,
+                        showPattern: false
+                    },
+                    multiple: false
+                },
+                locate: true,
+                locator: {
+                    halfSample: true,
+                    patchSize: "medium",
+                    debug: {
+                        showCanvas: false,
+                        showPatches: false,
+                        showFoundPatches: false,
+                        showSkeleton: false,
+                        showLabels: false,
+                        showPatchLabels: false,
+                        showRemainingPatchLabels: false,
+                        boxFromPatches: {
+                            showTransformed: false,
+                            showTransformedBox: false,
+                            showBB: false
+                        }
+                    }
+                },
+                frequency: 10,
+                area: {
+                    top: "0%",
+                    right: "0%",
+                    left: "0%",
+                    bottom: "0%"
+                },
+                singleChannel: false
+            }, (err) => {
+                if (err) {
+                    console.error('Quagga initialization error:', err);
+                    updateStatus('Camera access denied', 'error');
+                    showResult('Unable to access camera. Please check permissions.', 'error');
+                    updateButtons(false);
+                    return;
+                }
+                
+                quaggaInitialized = true;
+                isScanning = true;
+                updateStatus('Scanning...', 'scanning');
+                updateButtons(true, false, false);
+                Quagga.start();
+                
+                // Add visual indicator when scanning
+                document.querySelector('.camera-container').classList.add('scanning');
+            });
+
+            Quagga.onDetected(onBarcodeDetected);
+        }
+
+        function onBarcodeDetected(result) {
+            const code = result.codeResult.code;
+            
+            // Check for duplicate scan
+            if (isDuplicateScan(code)) {
+                console.log('Duplicate barcode detected, ignoring:', code);
+                return;
+            }
+            
+            // Validate barcode quality for low-res cameras
+            if (result.codeResult.decodedCodes && result.codeResult.decodedCodes.length > 0) {
+                const avgConfidence = result.codeResult.decodedCodes.reduce((sum, decoded) => 
+                    sum + (decoded.error || 0), 0) / result.codeResult.decodedCodes.length;
+                
+                // Skip if confidence is too low (adjust threshold as needed)
+                if (avgConfidence > 0.5) {
+                    console.log('Barcode confidence too low, skipping:', avgConfidence);
+                    return;
+                }
+            }
+            
+            // Update tracking variables
+            lastScannedCode = code;
+            lastScannedTime = Date.now();
+            
+            updateStatus('Barcode detected!', 'detected');
+            showResult(`Scanned: ${code}`, 'success');
+            
+            // Send message to parent window
+            if (window.parent) {
+                window.parent.postMessage({
+                    type: 'BARCODE_SCANNED',
+                    code: code
+                }, '*');
+            }
+            
+            // Pause scanning and start 2-second cooldown
+            Quagga.pause();
+            isPaused = true;
+            startCooldownTimer(2);
+        }
+
+        function submitManualBarcode() {
+            const code = barcodeInput.value.trim();
+            if (code) {
+                // Check for duplicate in manual entry too
+                if (isDuplicateScan(code)) {
+                    showResult(`Duplicate entry detected: ${code}`, 'error');
+                    return;
+                }
+                
+                // Update tracking variables for manual entry
+                lastScannedCode = code;
+                lastScannedTime = Date.now();
+                
+                showResult(`Manual entry: ${code}`, 'success');
+                
+                // Send message to parent window
+                if (window.parent) {
+                    window.parent.postMessage({
+                        type: 'BARCODE_SCANNED',
+                        code: code
+                    }, '*');
+                }
+                
+                barcodeInput.value = '';
+            }
+        }
+
+        // Listen for messages from parent window
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'SCANNER_COMMAND') {
+                const { command } = event.data;
+                
+                switch (command) {
+                    case 'start':
+                        if (currentMode === 'camera') {
+                            startScanner();
+                        }
+                        break;
+                    case 'pause':
+                        if (currentMode === 'camera') {
+                            pauseScanner();
+                        }
+                        break;
+                    case 'stop':
+                        stopScanner();
+                        break;
+                    case 'switch_to_camera':
+                        switchMode('camera');
+                        break;
+                    case 'switch_to_manual':
+                        switchMode('manual');
+                        break;
+                }
+            }
+        });
+
+        // Initialize with camera mode
+        switchMode('camera');
+    </script>
+</body>
+</html>

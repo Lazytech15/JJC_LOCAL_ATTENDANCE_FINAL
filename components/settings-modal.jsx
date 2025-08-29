@@ -553,13 +553,56 @@ export function SettingsModal({ onClose }) {
                           Sync {syncInfo.success ? "Successful" : "Failed"}
                         </span>
                       </div>
+                      
                       {syncInfo.syncedCount > 0 && (
-                        <div className="text-xs text-gray-600">
-                          ✓ {syncInfo.syncedCount} employees synchronized
+                        <div className="space-y-1">
+                          <div className="text-xs text-gray-600">
+                            ✓ {syncInfo.syncedCount} employees synchronized
+                            {syncInfo.total && syncInfo.total !== syncInfo.syncedCount && (
+                              <span className="text-gray-500"> (of {syncInfo.total})</span>
+                            )}
+                          </div>
+                          
+                          {syncInfo.imageDownloads && (
+                            <div className="space-y-1">
+                              <div className="text-xs text-gray-600">
+                                📸 Profile Images: {syncInfo.imageDownloads.successful} downloaded
+                                {syncInfo.imageDownloads.failed > 0 && (
+                                  <span className="text-orange-600">
+                                    , {syncInfo.imageDownloads.failed} failed
+                                  </span>
+                                )}
+                              </div>
+                              
+                              {/* Progress bar for image downloads */}
+                              {syncInfo.imageDownloads.total > 0 && (
+                                <div className="mt-1">
+                                  <div className="flex justify-between text-xs text-gray-500 mb-1">
+                                    <span>Image Download Progress</span>
+                                    <span>{syncInfo.imageDownloads.successful + syncInfo.imageDownloads.failed}/{syncInfo.imageDownloads.total}</span>
+                                  </div>
+                                  <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                    <div 
+                                      className="bg-green-500 h-1.5 rounded-full transition-all duration-300" 
+                                      style={{
+                                        width: `${((syncInfo.imageDownloads.successful + syncInfo.imageDownloads.failed) / syncInfo.imageDownloads.total) * 100}%`
+                                      }}
+                                    ></div>
+                                  </div>
+                                  {syncInfo.imageDownloads.failed > 0 && (
+                                    <div className="text-xs text-orange-600 mt-1">
+                                      Some images couldn't be downloaded (server may not have them)
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
+                      
                       {syncInfo.error && (
-                        <div className="text-xs text-red-600">
+                        <div className="text-xs text-red-600 mt-1">
                           Error: {syncInfo.error}
                         </div>
                       )}

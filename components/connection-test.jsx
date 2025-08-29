@@ -1,8 +1,6 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Badge } from "../components/ui/badge"
-import { Wifi, WifiOff, Server } from "lucide-react"
 
 const API_BASE_URL = "http://localhost:3001/api"
 
@@ -118,70 +116,35 @@ export function ConnectionStatus() {
     }
   }
 
-  const getConnectionIcon = () => {
-    switch (connectionStatus) {
-      case "connected":
-        return <Wifi className="w-4 h-4 text-green-600" />
-      case "checking":
-        return <Wifi className="w-4 h-4 text-yellow-600 animate-pulse" />
-      case "csp-blocked":
-        return <WifiOff className="w-4 h-4 text-orange-600" />
-      case "error":
-        return <WifiOff className="w-4 h-4 text-red-600" />
-      case "no-url":
-        return <Server className="w-4 h-4 text-gray-600" />
-      default:
-        return <WifiOff className="w-4 h-4 text-gray-400" />
-    }
-  }
-
-  const getConnectionBadge = () => {
+  const getPulsingDot = () => {
     const statusConfig = {
       connected: {
-        icon: <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>,
-        text: "Connected",
-        className: "bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-md border-none",
+        className: "w-3 h-3 bg-green-400 rounded-full animate-pulse shadow-lg shadow-green-400/50",
       },
       checking: {
-        icon: <div className="w-2 h-2 bg-yellow-400 rounded-full animate-bounce"></div>,
-        text: "Checking...",
-        className: "bg-gradient-to-r from-yellow-500 to-orange-500 text-white shadow-md border-none",
+        className: "w-3 h-3 bg-yellow-400 rounded-full animate-pulse shadow-lg shadow-yellow-400/50",
       },
       "csp-blocked": {
-        icon: <div className="w-2 h-2 bg-orange-400 rounded-full"></div>,
-        text: "CSP Blocked",
-        className: "bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-md border-none",
+        className: "w-3 h-3 bg-orange-400 rounded-full animate-pulse shadow-lg shadow-orange-400/50",
       },
       error: {
-        icon: <div className="w-2 h-2 bg-red-400 rounded-full"></div>,
-        text: "Offline",
-        className: "bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-md border-none",
+        className: "w-3 h-3 bg-red-400 rounded-full animate-pulse shadow-lg shadow-red-400/50",
       },
       "no-url": {
-        icon: <div className="w-2 h-2 bg-gray-400 rounded-full"></div>,
-        text: "Not Configured",
-        className: "bg-gradient-to-r from-gray-500 to-slate-500 text-white shadow-md border-none",
+        className: "w-3 h-3 bg-gray-400 rounded-full animate-pulse shadow-lg shadow-gray-400/50",
       },
     }
 
     const config = statusConfig[connectionStatus] || {
-      icon: <div className="w-2 h-2 bg-gray-400 rounded-full"></div>,
-      text: "Unknown",
-      className: "bg-gradient-to-r from-gray-500 to-slate-500 text-white shadow-md border-none",
+      className: "w-3 h-3 bg-gray-400 rounded-full animate-pulse shadow-lg shadow-gray-400/50",
     }
 
-    return (
-      <Badge className={`${config.className} px-3 py-1 font-medium flex items-center gap-2`}>
-        {config.icon}
-        <span>{config.text}</span>
-      </Badge>
-    )
+    return <div className={config.className}></div>
   }
 
   return (
-    <div className="flex items-center gap-2">
-      {getConnectionIcon()}
-      {getConnectionBadge()}
+    <div className="flex items-center">
+      {getPulsingDot()}
     </div>
   )
 }

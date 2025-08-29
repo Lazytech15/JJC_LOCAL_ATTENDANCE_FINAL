@@ -68,12 +68,15 @@
     "react-dom": "^18.2.0",
     "react-hook-form": "^7.48.2",
     "react-qr-barcode-scanner": "^2.1.8",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
     "sweetalert2": "^11.22.5",
     "tailwind-merge": "^2.2.0",
     "tailwindcss": "^4.1.12",
     "ws": "^8.16.0"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.1",
     "@vitejs/plugin-react": "^4.2.0",
     "concurrently": "^8.2.2",
     "electron": "^28.1.0",

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 
-const API_BASE_URL = "http://localhost:3001/api"
+const API_BASE_URL = window.electronAPI?.getApiBaseUrl() || 'http://localhost:3001';
 
 export function ConnectionStatus() {
   const [connectionStatus, setConnectionStatus] = useState("checking")
@@ -73,7 +73,7 @@ export function ConnectionStatus() {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 10000)
 
-      const response = await fetch(`${API_BASE_URL}/test-connection`, {
+      const response = await fetch(`${API_BASE_URL}/api/test-connection`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

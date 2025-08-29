@@ -22,13 +22,15 @@ export function BarcodeScanner({ onBarcodeScanned, isProcessing = false }) {
   const socketRef = useRef(null)
   const reconnectTimeoutRef = useRef(null)
 
+  const API_BASE = window.electronAPI?.getApiBaseUrl() || 'http://localhost:3001';
+
   // WebSocket connection management
   useEffect(() => {
     const connectWebSocket = () => {
       setWsStatus('connecting')
       
       try {
-        socketRef.current = io('http://localhost:3001', {
+        socketRef.current = io(API_BASE, {
           transports: ['websocket', 'polling'],
           timeout: 5000,
           reconnection: true,

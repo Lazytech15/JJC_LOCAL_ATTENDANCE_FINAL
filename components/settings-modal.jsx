@@ -8,7 +8,7 @@ import { Label } from "../components/ui/label"
 import { Badge } from "../components/ui/badge"
 import { X, Server, Wifi, WifiOff, Database, Download, Timer, CheckCircle, AlertTriangle, Check } from "lucide-react"
 
-const API_BASE_URL = "http://localhost:3001/api"
+const API_BASE = window.electronAPI?.getApiBaseUrl() || 'http://localhost:3001';
 
 // Toast Component
 function Toast({ message, type = "success", onClose }) {
@@ -94,7 +94,7 @@ export function SettingsModal({ onClose }) {
         return
       }
 
-      const response = await fetch(`${API_BASE_URL}/test-connection`, {
+      const response = await fetch(`${API_BASE}/api/test-connection`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -140,7 +140,7 @@ export function SettingsModal({ onClose }) {
   }
 
   const apiCall = async (endpoint, options = {}) => {
-    const fullUrl = `${API_BASE_URL}${endpoint}`
+    const fullUrl = `${API_BASE}${endpoint}`
 
     try {
       const response = await fetch(fullUrl, {
@@ -244,7 +244,7 @@ export function SettingsModal({ onClose }) {
 
     try {
       setConnectionStatus("checking")
-      const result = await apiCall("/test-connection", {
+      const result = await apiCall("/api/test-connection", {
         method: "POST",
         body: JSON.stringify({ serverUrl, syncData: true }),
       })

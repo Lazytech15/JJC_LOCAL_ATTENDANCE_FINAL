@@ -82,65 +82,8 @@ export function SettingsModal({ onClose }) {
     }, 20000)
   }
 
-  const checkGlobalConnectionStatus = async () => {
-    try {
-      const savedUrl = localStorage?.getItem?.("serverUrl")
-      if (!savedUrl) {
-        if (connectionStatus !== "no-url") {
-          setConnectionStatus("no-url")
-          setIsConnected(false)
-          setStatusMessage("No server URL configured")
-        }
-        return
-      }
-
-      const response = await fetch(`${API_BASE}/api/test-connection`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ serverUrl: savedUrl, syncData: false }),
-      })
-
-      const result = await response.json()
-
-      if (result.success) {
-        if (connectionStatus !== "connected") {
-          setConnectionStatus("connected")
-          setIsConnected(true)
-          setStatusMessage("Server connected")
-        }
-      } else {
-        if (
-          result.error &&
-          (result.error.includes("Content Security Policy") ||
-            result.error.includes("violates the following CSP directive") ||
-            result.error.includes("connect-src"))
-        ) {
-          if (connectionStatus !== "csp-blocked") {
-            setConnectionStatus("csp-blocked")
-            setIsConnected(false)
-            setStatusMessage("CSP blocked - localhost only")
-          }
-        } else {
-          if (connectionStatus !== "error") {
-            setConnectionStatus("error")
-            setIsConnected(false)
-            setStatusMessage(result.error || "Connection failed")
-          }
-        }
-      }
-    } catch (error) {
-      if (connectionStatus !== "error") {
-        setConnectionStatus("error")
-        setIsConnected(false)
-        setStatusMessage("Connection check failed")
-      }
-    }
-  }
-
   const apiCall = async (endpoint, options = {}) => {
-    const fullUrl = `${API_BASE}${endpoint}`
+    const fullUrl = `${API_BASE}/api${endpoint}`
 
     try {
       const response = await fetch(fullUrl, {
@@ -162,6 +105,60 @@ export function SettingsModal({ onClose }) {
       throw error
     }
   }
+
+  const checkGlobalConnectionStatus = async () => {
+  try {
+    const savedUrl = localStorage?.getItem?.("serverUrl")
+    if (!savedUrl) {
+      if (connectionStatus !== "no-url") {
+        setConnectionStatus("no-url")
+        setIsConnected(false)
+        setStatusMessage("No server URL configured")
+      }
+      return
+    }
+
+    // Use apiCall and handle the Promise correctly
+    const result = await apiCall("/test-connection", {
+      method: "POST",
+      body: JSON.stringify({ serverUrl: savedUrl, syncData: false }),
+    })
+
+    if (result.success) {
+      if (connectionStatus !== "connected") {
+        setConnectionStatus("connected")
+        setIsConnected(true)
+        setStatusMessage("Server connected")
+      }
+    } else {
+      if (
+        result.error &&
+        (result.error.includes("Content Security Policy") ||
+          result.error.includes("violates the following CSP directive") ||
+          result.error.includes("connect-src"))
+      ) {
+        if (connectionStatus !== "csp-blocked") {
+          setConnectionStatus("csp-blocked")
+          setIsConnected(false)
+          setStatusMessage("CSP blocked - localhost only")
+        }
+      } else {
+        if (connectionStatus !== "error") {
+          setConnectionStatus("error")
+          setIsConnected(false)
+          setStatusMessage(result.error || "Connection failed")
+        }
+      }
+    }
+  } catch (error) {
+    console.error("Connection check error:", error)
+    if (connectionStatus !== "error") {
+      setConnectionStatus("error")
+      setIsConnected(false)
+      setStatusMessage("Connection check failed")
+    }
+  }
+}
 
   const loadSettings = () => {
     try {
@@ -244,7 +241,7 @@ export function SettingsModal({ onClose }) {
 
     try {
       setConnectionStatus("checking")
-      const result = await apiCall("/api/test-connection", {
+      const result = await apiCall("/test-connection", {
         method: "POST",
         body: JSON.stringify({ serverUrl, syncData: true }),
       })

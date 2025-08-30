@@ -19,6 +19,8 @@ import {
   Settings,
   Wifi,
   WifiOff,
+  TrendingUp,
+  Activity,
 } from "lucide-react";
 import { SettingsModal } from "../components/settings-modal";
 import { ConnectionStatus } from "../components/connection-test";
@@ -36,6 +38,7 @@ export default function AttendanceTracker() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [employeeStatus, setEmployeeStatus] = useState(null);
   const [countdown, setCountdown] = useState(0);
+  const [actionResult, setActionResult] = useState(null);
 
   // Attendance list states
   const [attendanceList, setAttendanceList] = useState([]);
@@ -126,13 +129,13 @@ export default function AttendanceTracker() {
       socketInstance.on("attendanceListUpdate", (data) => {
         console.log("📡 Attendance List update:", data);
         setAttendanceList(data.attendance);
-        setLastUpdate(data.timestamp);
+        setLastUpdate(data.timestamp || new Date().toISOString());
       });
 
       socketInstance.on("attendanceSummaryUpdate", (data) => {
         console.log("📡 Attendance Summary update:", data);
         setAttendanceSummary(data.summary);
-        setLastUpdate(data.timestamp);
+        setLastUpdate(data.timestamp || new Date().toISOString());
       });
 
       // Listen for employee sync updates
@@ -187,6 +190,7 @@ export default function AttendanceTracker() {
             setLastScannedEmployee(null);
             setAttendanceAction("");
             setEmployeeStatus(null);
+            setActionResult(null);
             loadAttendanceData();
             return 0;
           }
@@ -365,13 +369,15 @@ export default function AttendanceTracker() {
     };
 
     const currentMinutes = timeToMinutes(currentTimeString);
+    const morning_start = timeToMinutes("06:00");
     const morning_end = timeToMinutes("12:00");
-    const afternoon_start = timeToMinutes("12:01");
+    const afternoon_start = timeToMinutes("12:00");
     const afternoon_end = timeToMinutes("17:00");
-    const overtime_start = timeToMinutes("17:05");
+    const overtime_start = timeToMinutes("17:10");
+    const overtime_end = timeToMinutes("22:00");
 
-    // Morning shift logic
-    if (currentMinutes <= morning_end) {
+    // Morning shift logic (6:00 AM - 12:00 PM)
+    if (currentMinutes >= morning_start && currentMinutes <= morning_end) {
       if (!status.morning_in) {
         return "morning_in";
       }
@@ -380,7 +386,7 @@ export default function AttendanceTracker() {
       }
     }
 
-    // Afternoon shift logic
+    // Afternoon shift logic (12:00 PM - 5:00 PM)
     if (currentMinutes >= afternoon_start && currentMinutes <= afternoon_end) {
       if (!status.afternoon_in) {
         return "afternoon_in";
@@ -390,8 +396,9 @@ export default function AttendanceTracker() {
       }
     }
 
-    // Overtime logic
-    if (currentMinutes >= overtime_start) {
+    // Overtime logic (5:10 PM - 10:00 PM)
+    if (currentMinutes >= overtime_start && currentMinutes <= overtime_end) {
+      // Must complete afternoon shift first
       if (status.afternoon_out && !status.overtime_start) {
         return "overtime_in";
       }
@@ -408,12 +415,20 @@ export default function AttendanceTracker() {
 
     console.log("Barcode scanned:", barcode);
     setIsProcessing(true);
+    setActionResult(null);
 
     try {
       const employee = await getEmployeeByBarcode(barcode);
 
       if (!employee) {
-        console.log("Employee not found. Please sync employee data first.");
+        setActionResult({
+          success: false,
+          message: "Employee not found. Please sync employee data first.",
+        });
+        setTimeout(() => {
+          setActionResult(null);
+          setIsProcessing(false);
+        }, 3000);
         return;
       }
 
@@ -424,7 +439,14 @@ export default function AttendanceTracker() {
       const nextAction = determineNextAction(status, currentTimeString);
 
       if (!nextAction) {
-        console.log("No valid action available at this time.");
+        setActionResult({
+          success: false,
+          message: "No valid action available at this time.",
+        });
+        setTimeout(() => {
+          setActionResult(null);
+          setIsProcessing(false);
+        }, 3000);
         return;
       }
 
@@ -457,35 +479,57 @@ export default function AttendanceTracker() {
           actionText = "Overtime Out";
           break;
         default:
-          console.log("Invalid action");
+          setActionResult({
+            success: false,
+            message: "Invalid action",
+          });
+          setTimeout(() => {
+            setActionResult(null);
+            setIsProcessing(false);
+          }, 3000);
           return;
       }
 
       if (result.success) {
         setLastScannedEmployee(employee);
         setAttendanceAction(actionText);
+        setActionResult(result);
 
+        // Update action text with status indicators
         if (result.isLate) {
           setAttendanceAction((prev) => prev + " (Late)");
         } else if (result.isUndertime) {
           setAttendanceAction((prev) => prev + " (Undertime)");
         }
 
-        setCountdown(30);
+        setCountdown(15); // Increased to show more details
 
         // Force refresh attendance data after successful action
         setTimeout(() => loadAttendanceData(), 1000);
       } else {
-        console.log(
-          "Error processing attendance:",
-          result.message || "Unknown error"
-        );
+        setActionResult({
+          success: false,
+          message: result.message || "Unknown error occurred",
+        });
+        setTimeout(() => {
+          setActionResult(null);
+          setIsProcessing(false);
+        }, 5000);
       }
     } catch (error) {
       console.error("Error processing barcode:", error);
-      console.log("Error processing attendance. Please try again.");
+      setActionResult({
+        success: false,
+        message: `Error processing attendance: ${error.message}`,
+      });
+      setTimeout(() => {
+        setActionResult(null);
+        setIsProcessing(false);
+      }, 5000);
     } finally {
-      setIsProcessing(false);
+      if (!actionResult || !actionResult.success) {
+        setIsProcessing(false);
+      }
     }
   };
 
@@ -496,10 +540,12 @@ export default function AttendanceTracker() {
       return { text: "Morning Shift", color: "bg-blue-500" };
     } else if (isTimeInRange(currentTimeString, "13:00", "17:00")) {
       return { text: "Afternoon Shift", color: "bg-green-500" };
-    } else if (currentTimeString >= "17:05") {
+    } else if (currentTimeString >= "17:10" && currentTimeString <= "22:00") {
       return { text: "Overtime Available", color: "bg-orange-500" };
+    } else if (isTimeInRange(currentTimeString, "12:00", "13:00")) {
+      return { text: "Lunch Break", color: "bg-yellow-500" };
     } else {
-      return { text: "Break Time", color: "bg-yellow-500" };
+      return { text: "Outside Working Hours", color: "bg-gray-500" };
     }
   };
 
@@ -563,21 +609,26 @@ export default function AttendanceTracker() {
   const getAttendanceStatusBadge = (record) => {
     const { status, currentStatus } = record;
 
-    if (status.late_morning || status.late_afternoon) {
+    if (status.late_morning || status.late_afternoon || status.late_overtime) {
       return <Badge className="bg-red-500 text-white">Late</Badge>;
     }
-    if (status.undertime_morning || status.undertime_afternoon) {
+    if (status.undertime_morning || status.undertime_afternoon || status.undertime_overtime) {
       return <Badge className="bg-yellow-500 text-white">Undertime</Badge>;
     }
 
     if (currentStatus === "Completed") {
       return <Badge className="bg-green-500 text-white">Complete</Badge>;
     }
-    if (currentStatus.includes("In")) {
+    if (currentStatus.includes("In") || currentStatus.includes("Active")) {
       return <Badge className="bg-blue-500 text-white">Active</Badge>;
     }
 
     return <Badge className="bg-gray-500 text-white">Partial</Badge>;
+  };
+
+  const formatRenderingHours = (hours) => {
+    if (!hours || hours === 0) return "0 hrs";
+    return `${hours} hrs`;
   };
 
   const shiftStatus = getShiftStatus();
@@ -652,8 +703,22 @@ export default function AttendanceTracker() {
           </CardContent>
         </Card>
 
-        {/* Employee Display or Attendance List */}
-        {lastScannedEmployee ? (
+        {/* Employee Display or Error Message */}
+        {actionResult && !actionResult.success ? (
+          <Card className="bg-gradient-to-r from-red-50 to-rose-50 border-2 border-red-200 shadow-lg">
+            <CardContent className="p-6">
+              <div className="text-center">
+                <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Activity className="w-8 h-8 text-red-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-red-800 mb-2">
+                  Action Failed
+                </h3>
+                <p className="text-red-700">{actionResult.message}</p>
+              </div>
+            </CardContent>
+          </Card>
+        ) : lastScannedEmployee ? (
           <Card className="bg-white/90 backdrop-blur-sm border-2 border-green-200 shadow-lg">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -691,7 +756,7 @@ export default function AttendanceTracker() {
                         lastScannedEmployee.profile_picture ||
                         "/placeholder.svg"
                       }
-                      alt={`${lastScannedEmployee.first_name} ${lastScannedEmployee.last_name}`}
+                      alt={`${lastScannedEmployee.emp_fname} ${lastScannedEmployee.emp_lname}`}
                       className="w-32 h-32 rounded-xl object-cover border-4 border-green-200 shadow-lg"
                       onError={(e) => {
                         e.target.style.display = "none";
@@ -712,11 +777,11 @@ export default function AttendanceTracker() {
                 <div className="flex-1 space-y-6">
                   <div>
                     <h3 className="text-2xl font-bold text-gray-900 mb-3">
-                      {lastScannedEmployee.first_name}{" "}
-                      {lastScannedEmployee.middle_name
-                        ? lastScannedEmployee.middle_name + " "
+                      {lastScannedEmployee.emp_fname}{" "}
+                      {lastScannedEmployee.emp_mname
+                        ? lastScannedEmployee.emp_mname + " "
                         : ""}
-                      {lastScannedEmployee.last_name}
+                      {lastScannedEmployee.emp_lname}
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="flex items-center gap-3 text-gray-700 bg-gray-50 rounded-lg p-3">
@@ -769,9 +834,29 @@ export default function AttendanceTracker() {
                             attendanceAction
                           )} font-bold text-lg`}
                         >
-                          {attendanceAction} recorded successfully
+                          {actionResult?.message || `${attendanceAction} recorded successfully`}
                         </p>
                       </div>
+
+                      {/* Rendering Hours Display */}
+                      {actionResult && actionResult.renderingHours !== undefined && (
+                        <div className="bg-white rounded-lg p-4 border border-gray-200">
+                          <div className="flex items-center justify-center gap-2 mb-2">
+                            <TrendingUp className="w-5 h-5 text-blue-600" />
+                            <span className="font-semibold text-gray-700">
+                              Hours Rendered
+                            </span>
+                          </div>
+                          <div className="text-2xl font-bold text-blue-600 mb-1">
+                            {formatRenderingHours(actionResult.renderingHours)}
+                          </div>
+                          {actionResult.isUndertime && (
+                            <div className="text-sm text-orange-600 font-medium">
+                              Undertime detected
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {getStatusMessage() && (
                         <p className="text-gray-600 text-sm bg-white rounded-lg px-4 py-2 inline-block">
@@ -840,7 +925,7 @@ export default function AttendanceTracker() {
               </div>
 
               {attendanceSummary && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
                   <div className="bg-gradient-to-r from-blue-500 to-blue-600 p-3 rounded-lg text-white">
                     <div className="text-xs opacity-90">Total Present</div>
                     <div className="text-xl font-bold">
@@ -848,22 +933,69 @@ export default function AttendanceTracker() {
                     </div>
                   </div>
                   <div className="bg-gradient-to-r from-green-500 to-emerald-600 p-3 rounded-lg text-white">
-                    <div className="text-xs opacity-90">Morning In</div>
+                    <div className="text-xs opacity-90">Morning</div>
                     <div className="text-xl font-bold">
                       {attendanceSummary.morning_in_count}
                     </div>
                   </div>
                   <div className="bg-gradient-to-r from-orange-500 to-amber-600 p-3 rounded-lg text-white">
-                    <div className="text-xs opacity-90">Afternoon In</div>
+                    <div className="text-xs opacity-90">Afternoon</div>
                     <div className="text-xl font-bold">
                       {attendanceSummary.afternoon_in_count}
                     </div>
                   </div>
-                  <div className="bg-gradient-to-r from-red-500 to-pink-600 p-3 rounded-lg text-white">
-                    <div className="text-xs opacity-90">Late Arrivals</div>
+                  <div className="bg-gradient-to-r from-purple-500 to-violet-600 p-3 rounded-lg text-white">
+                    <div className="text-xs opacity-90">Overtime</div>
                     <div className="text-xl font-bold">
-                      {attendanceSummary.late_morning_count +
-                        attendanceSummary.late_afternoon_count}
+                      {attendanceSummary.overtime_count || 0}
+                    </div>
+                  </div>
+                  <div className="bg-gradient-to-r from-red-500 to-pink-600 p-3 rounded-lg text-white">
+                    <div className="text-xs opacity-90">Late</div>
+                    <div className="text-xl font-bold">
+                      {(attendanceSummary.late_morning_count || 0) +
+                        (attendanceSummary.late_afternoon_count || 0)}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Enhanced Summary with Hours */}
+              {attendanceSummary && (
+                <div className="bg-gray-50 rounded-lg p-4 mt-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                    <div className="space-y-1">
+                      <div className="text-sm font-medium text-gray-600">
+                        Total Regular Hours
+                      </div>
+                      <div className="text-2xl font-bold text-blue-600">
+                        {attendanceSummary.total_regular_hours || 0}
+                      </div>
+                      <div className="text-xs text-gray-500">
+                        Avg: {attendanceSummary.average_regular_hours || 0}/employee
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-sm font-medium text-gray-600">
+                        Total Overtime Hours
+                      </div>
+                      <div className="text-2xl font-bold text-orange-600">
+                        {attendanceSummary.total_all_overtime_hours || 0}
+                      </div>
+                      <div className="text-xs text-gray-500">
+                        Avg: {attendanceSummary.average_overtime_hours || 0}/employee
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-sm font-medium text-gray-600">
+                        Total Rendering Hours
+                      </div>
+                      <div className="text-2xl font-bold text-green-600">
+                        {attendanceSummary.total_rendering_hours || 0}
+                      </div>
+                      <div className="text-xs text-gray-500">
+                        Efficiency: {attendanceSummary.regular_hours_efficiency || 0}%
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -978,6 +1110,21 @@ export default function AttendanceTracker() {
                               </div>
                             </div>
                           )}
+                          {/* Enhanced hours display */}
+                          <div className="pt-1 border-t border-gray-200">
+                            <div className="flex justify-between items-center gap-2">
+                              <span className="text-xs text-gray-500">Hours:</span>
+                              <div className="flex gap-2 text-xs">
+                                <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded">
+                                  {formatRenderingHours(
+                                    (record.morning_rendering_hours || 0) + 
+                                    (record.afternoon_rendering_hours || 0) + 
+                                    (record.overtime_rendering_hours || 0)
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
